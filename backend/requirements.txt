@@ -3,10 +3,8 @@ fastapi==0.109.0
 uvicorn[standard]==0.27.0
 python-multipart==0.0.6
 
-# LangChain + Groq
-langchain==0.1.6
-langchain-groq==0.0.1
-langchain-community==0.0.17
+# HTTP Client (for OpenRouter API)
+httpx>=0.25.0
 
 # Embeddings
 sentence-transformers==2.3.1
@@ -21,3 +19,6 @@ pdfplumber==0.10.3
 python-dotenv==1.0.0
 pydantic==2.5.3
 pydantic-settings==2.1.0
+
+# Excel Processing
+openpyxl>=3.1.0

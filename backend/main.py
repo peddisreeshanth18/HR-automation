@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from routers import resume, job, match, export
+from routers import resume, job, match, export, analyze
 from services.vector_store import vector_store
 from config import settings
 
@@ -13,8 +13,8 @@ async def lifespan(app: FastAPI):
     """Initialize services on startup."""
     # Initialize Qdrant collections
     print("🚀 Initializing MatchFlow AI 2026...")
-    print(f"   - Qdrant: {settings.QDRANT_HOST}:{settings.QDRANT_PORT}")
-    print(f"   - Groq Model: {settings.GROQ_MODEL}")
+    print(f"   - Vector Store: In-Memory")
+    print(f"   - LLM: Groq ({settings.GROQ_MODEL})")
     print(f"   - Embedding Model: {settings.EMBEDDING_MODEL}")
     
     try:
@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
 # Create FastAPI app
 app = FastAPI(
     title="MatchFlow AI",
-    description="Production-grade Resume-JD Matching System using Groq LLM, LangChain, and Qdrant",
+    description="Production-grade Resume-JD Matching System using OpenRouter LLM and Vector Search",
     version="2.0.0",
     lifespan=lifespan
 )
@@ -51,6 +51,7 @@ app.include_router(resume.router)
 app.include_router(job.router)
 app.include_router(match.router)
 app.include_router(export.router)
+app.include_router(analyze.router)
 
 
 @app.get("/")
@@ -58,10 +59,12 @@ async def root():
     """Health check and API info."""
     return {
         "name": "MatchFlow AI",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "status": "running",
         "endpoints": {
+            "analyze": "POST /api/analyze/profiles  ⭐ One-click Excel + JD analysis!",
             "resume_upload": "POST /api/resume/upload",
+            "resume_import_excel": "POST /api/resume/import-excel",
             "resume_list": "GET /api/resume/list",
             "job_create": "POST /api/job/create",
             "match": "POST /api/match/{job_id}",
@@ -87,7 +90,7 @@ async def health_check():
     return {
         "status": "healthy" if qdrant_status == "connected" and groq_status == "configured" else "degraded",
         "services": {
-            "qdrant": qdrant_status,
+            "vector_store": qdrant_status,
             "groq_api": groq_status
         }
     }

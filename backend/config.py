@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     
     # API Keys
     GROQ_API_KEY: str = ""
+    OPENROUTER_API_KEY: str = ""  # Fallback
     
     # Qdrant Configuration
     QDRANT_HOST: str = "localhost"
@@ -16,7 +17,7 @@ class Settings(BaseSettings):
     QDRANT_COLLECTION_RESUMES: str = "resumes"
     QDRANT_COLLECTION_JOBS: str = "jobs"
     
-    # Model Configuration
+    # Model Configuration (Groq)
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
     EMBEDDING_DIMENSION: int = 384

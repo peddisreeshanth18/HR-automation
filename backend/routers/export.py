@@ -6,7 +6,7 @@ import io
 from datetime import datetime
 from typing import Optional
 
-router = APIRouter(prefix="/export", tags=["export"])
+router = APIRouter(prefix="/api/export", tags=["export"])
 
 
 @router.post("/csv")
@@ -104,3 +104,124 @@ async def get_clipboard_text(results: dict):
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Clipboard format failed: {str(e)}")
+
+
+@router.post("/pdf")
+async def export_to_pdf(results: dict):
+    """
+    Export top candidates to PDF with contact details.
+    
+    Generates a professional PDF report with:
+    - Candidate name, rank, and score
+    - Contact info (email, phone)
+    - Skills and experience
+    - AI analysis reasoning
+    """
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import inch
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+        from reportlab.lib.enums import TA_CENTER, TA_LEFT
+        
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=0.5*inch, bottomMargin=0.5*inch)
+        
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle('Title', parent=styles['Heading1'], fontSize=18, alignment=TA_CENTER, spaceAfter=20)
+        heading_style = ParagraphStyle('Heading', parent=styles['Heading2'], fontSize=14, spaceAfter=10, textColor=colors.HexColor('#10b981'))
+        normal_style = ParagraphStyle('Normal', parent=styles['Normal'], fontSize=10, spaceAfter=5)
+        small_style = ParagraphStyle('Small', parent=styles['Normal'], fontSize=9, textColor=colors.gray)
+        
+        elements = []
+        
+        # Title
+        job_title = results.get("job_title", "Position")
+        elements.append(Paragraph(f"Top Candidates Report", title_style))
+        elements.append(Paragraph(f"Job: {job_title}", normal_style))
+        elements.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", small_style))
+        elements.append(Spacer(1, 20))
+        
+        # Top candidates
+        candidates = results.get("results", [])[:5]
+        
+        for i, candidate in enumerate(candidates):
+            # Get candidate details
+            name = candidate.get("candidate_name") or candidate.get("name", "Unknown")
+            rank = candidate.get("rank", i + 1)
+            
+            # Score handling - check direct final_score first, then score dict
+            final_score = candidate.get("final_score")
+            if final_score is None:
+                score_data = candidate.get("score", {})
+                if isinstance(score_data, dict):
+                    final_score = score_data.get("final_score", 0)
+                else:
+                    final_score = 0
+            
+            email = candidate.get("email", "N/A")
+            phone = candidate.get("phone", "N/A")
+            location = candidate.get("location", "N/A")
+            experience = candidate.get("experience_years", "N/A")
+            
+            # Skills
+            skill_matches = candidate.get("skill_matches", [])
+            if skill_matches:
+                matched_skills = [s["skill"] for s in skill_matches if s.get("matched")]
+            else:
+                matched_skills = candidate.get("matched_skills", [])
+            
+            reasoning = candidate.get("reasoning", "")
+            
+            # Candidate header
+            score_color = '#10b981' if final_score >= 70 else '#f59e0b' if final_score >= 50 else '#6b7280'
+            elements.append(Paragraph(
+                f"<b>#{rank}. {name}</b> - <font color='{score_color}'>{final_score:.0f}%</font>", 
+                heading_style
+            ))
+            
+            # Contact table
+            contact_data = [
+                ["Email:", str(email) if email else "N/A"],
+                ["Phone:", str(phone) if phone else "N/A"],
+                ["Location:", str(location) if location else "N/A"],
+                ["Experience:", f"{experience} years" if experience else "N/A"],
+            ]
+            
+            contact_table = Table(contact_data, colWidths=[1.2*inch, 4*inch])
+            contact_table.setStyle(TableStyle([
+                ('FONTSIZE', (0, 0), (-1, -1), 9),
+                ('TEXTCOLOR', (0, 0), (0, -1), colors.gray),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+            ]))
+            elements.append(contact_table)
+            
+            # Skills
+            if matched_skills:
+                skills_text = ", ".join(matched_skills[:8])
+                elements.append(Paragraph(f"<b>Skills:</b> {skills_text}", normal_style))
+            
+            # AI Reasoning
+            if reasoning:
+                reasoning_short = reasoning[:300] + "..." if len(reasoning) > 300 else reasoning
+                elements.append(Paragraph(f"<b>AI Analysis:</b> {reasoning_short}", small_style))
+            
+            elements.append(Spacer(1, 15))
+        
+        # Build PDF
+        doc.build(elements)
+        buffer.seek(0)
+        
+        filename = f"top_candidates_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        
+        return StreamingResponse(
+            buffer,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PDF export failed: {str(e)}")
+

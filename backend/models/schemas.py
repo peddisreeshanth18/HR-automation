@@ -36,6 +36,24 @@ class ResumeResponse(ResumeBase):
     created_at: datetime = Field(default_factory=datetime.now)
 
 
+class ExcelImportResult(BaseModel):
+    """Result of a single profile import."""
+    row_number: int
+    name: str
+    resume_id: Optional[str] = None
+    success: bool
+    error: Optional[str] = None
+
+
+class ExcelImportResponse(BaseModel):
+    """Response for bulk Excel import."""
+    total_rows: int
+    successful: int
+    failed: int
+    results: List[ExcelImportResult]
+
+
+
 # ============ Job Description Models ============
 
 class JobCreate(BaseModel):

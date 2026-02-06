@@ -8,7 +8,8 @@ from services.pdf_parser import pdf_parser
 from services.embeddings import embedding_service
 from services.vector_store import vector_store
 from services.llm_chain import llm_chain
-from models.schemas import ResumeResponse
+from services.excel_parser import excel_parser
+from models.schemas import ResumeResponse, ExcelImportResponse, ExcelImportResult
 
 router = APIRouter(prefix="/api/resume", tags=["Resume"])
 
@@ -137,3 +138,114 @@ async def delete_resume(resume_id: str):
         raise HTTPException(status_code=404, detail="Resume not found")
     
     return {"message": "Resume deleted successfully", "id": resume_id}
+
+
+@router.post("/import-excel", response_model=ExcelImportResponse)
+async def import_excel_profiles(file: UploadFile = File(...)):
+    """
+    Bulk import Naukri profiles from Excel file.
+    
+    - Parses Excel file (Naukri export format)
+    - Extracts candidate profiles from each row
+    - Generates embeddings for each profile
+    - Stores all profiles in vector database
+    
+    Returns summary of successful and failed imports.
+    """
+    # Validate file type
+    if not file.filename.lower().endswith(('.xlsx', '.xls')):
+        raise HTTPException(
+            status_code=400, 
+            detail="Only Excel files (.xlsx, .xls) are supported"
+        )
+    
+    try:
+        # Read Excel content
+        excel_bytes = await file.read()
+        
+        # Parse profiles from Excel
+        profiles = excel_parser.parse_excel(excel_bytes)
+        
+        if not profiles:
+            raise HTTPException(
+                status_code=400, 
+                detail="No valid profiles found in Excel file"
+            )
+        
+        results = []
+        successful = 0
+        failed = 0
+        
+        for profile in profiles:
+            try:
+                # Generate embedding from raw text
+                raw_text = profile.get("raw_text", "")
+                if not raw_text or len(raw_text) < 20:
+                    results.append(ExcelImportResult(
+                        row_number=profile.get("row_number", 0),
+                        name=profile.get("name", "Unknown"),
+                        success=False,
+                        error="Insufficient profile data"
+                    ))
+                    failed += 1
+                    continue
+                
+                embedding = embedding_service.embed_text(raw_text)
+                
+                # Generate unique ID
+                resume_id = str(uuid.uuid4())
+                
+                # Build metadata
+                metadata = {
+                    "name": profile.get("name", "Unknown"),
+                    "email": profile.get("email"),
+                    "phone": profile.get("phone"),
+                    "skills": profile.get("skills", []),
+                    "experience_years": profile.get("experience_years"),
+                    "education": profile.get("education"),
+                    "current_company": profile.get("current_company"),
+                    "designation": profile.get("designation"),
+                    "location": profile.get("location"),
+                    "raw_text": raw_text,
+                    "source": "naukri_excel",
+                    "created_at": datetime.now().isoformat()
+                }
+                
+                # Store in vector store
+                vector_store.add_resume(
+                    resume_id=resume_id,
+                    embedding=embedding,
+                    metadata=metadata
+                )
+                
+                results.append(ExcelImportResult(
+                    row_number=profile.get("row_number", 0),
+                    name=profile.get("name", "Unknown"),
+                    resume_id=resume_id,
+                    success=True
+                ))
+                successful += 1
+                
+            except Exception as e:
+                results.append(ExcelImportResult(
+                    row_number=profile.get("row_number", 0),
+                    name=profile.get("name", "Unknown"),
+                    success=False,
+                    error=str(e)
+                ))
+                failed += 1
+        
+        return ExcelImportResponse(
+            total_rows=len(profiles),
+            successful=successful,
+            failed=failed,
+            results=results
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Error importing Excel file: {str(e)}"
+        )

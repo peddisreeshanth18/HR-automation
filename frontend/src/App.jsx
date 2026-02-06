@@ -54,6 +54,13 @@ function App() {
   const [newSkill, setNewSkill] = useState('')
   const [expLevel, setExpLevel] = useState('3-5')
 
+  // Excel Analysis State
+  const [excelFile, setExcelFile] = useState(null)
+  const [excelJobTitle, setExcelJobTitle] = useState('')
+  const [excelJobDescription, setExcelJobDescription] = useState('')
+  const [excelRequiredSkills, setExcelRequiredSkills] = useState('')
+  const [excelResults, setExcelResults] = useState(null)
+
   const [jobData, setJobData] = useState({
     title: '',
     company: '',
@@ -460,6 +467,14 @@ What We Offer:
               <span>Screening</span>
               <span className="nav-badge success">12</span>
             </div>
+            <div
+              className={`nav-item ${activeView === 'excel-analysis' ? 'active' : ''}`}
+              onClick={() => setActiveView('excel-analysis')}
+            >
+              <span className="nav-icon">{Icons.sparkle}</span>
+              <span>Excel Analysis</span>
+              <span className="nav-badge primary">NEW</span>
+            </div>
           </div>
 
           <div className="nav-section">
@@ -513,6 +528,7 @@ What We Offer:
               {activeView === 'screening' && 'WhatsApp Screening'}
               {activeView === 'dashboard' && 'Dashboard'}
               {activeView === 'activity-logs' && 'Activity Logs'}
+              {activeView === 'excel-analysis' && 'Excel Analysis'}
             </span>
           </div>
           <div className="topbar-right">
@@ -890,7 +906,7 @@ What We Offer:
             <>
               <div className="page-header">
                 <h1 className="page-title">Analytics Dashboard</h1>
-                <p className="page-subtitle">other</p>
+                <p className="page-subtitle">Track hiring metrics and performance</p>
               </div>
               <div className="stats-row">
                 <div className="stat-card">
@@ -965,6 +981,254 @@ What We Offer:
                     </tr>
                   </tbody>
                 </table>
+              </div>
+            </>
+          )}
+
+          {/* EXCEL ANALYSIS VIEW */}
+          {activeView === 'excel-analysis' && (
+            <>
+              <div className="page-header">
+                <h1 className="page-title">🚀 Bulk Profile Analysis</h1>
+                <p className="page-subtitle">Upload Naukri Excel + JD → Get ranked candidates instantly</p>
+              </div>
+
+              <div className="layout-grid">
+                {/* LEFT: Upload & JD */}
+                <div>
+                  <div className="card">
+                    <div className="card-header">
+                      <h2 className="card-title">1. Upload Profiles</h2>
+                      <span className="ai-badge">{Icons.sparkle} AI-Powered</span>
+                    </div>
+                    <div className="card-body">
+                      <label className="upload-zone" style={{ cursor: 'pointer' }}>
+                        <input
+                          type="file"
+                          accept=".xlsx,.xls,.csv"
+                          onChange={(e) => setExcelFile(e.target.files[0])}
+                          className="hidden"
+                        />
+                        <div className="upload-icon">{Icons.upload}</div>
+                        <div className="upload-title">
+                          {excelFile ? `✅ ${excelFile.name}` : 'Drop Naukri Excel/CSV here'}
+                        </div>
+                        <div className="upload-hint">
+                          {excelFile ? 'Click to change file' : 'or click to browse'}
+                        </div>
+                        <div className="upload-features">
+                          <span className="upload-feature">{Icons.check} .xlsx / .xls / .csv</span>
+                          <span className="upload-feature">{Icons.check} Naukri Export</span>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="card" style={{ marginTop: '16px' }}>
+                    <div className="card-header">
+                      <h2 className="card-title">2. Job Description</h2>
+                    </div>
+                    <div className="card-body">
+                      <div className="card-section">
+                        <input
+                          type="text"
+                          className="form-input form-input-large"
+                          value={excelJobTitle}
+                          onChange={(e) => setExcelJobTitle(e.target.value)}
+                          placeholder="Job Title (e.g., Senior ML Engineer)"
+                        />
+                      </div>
+                      <div className="card-section">
+                        <textarea
+                          className="form-textarea"
+                          value={excelJobDescription}
+                          onChange={(e) => setExcelJobDescription(e.target.value)}
+                          placeholder="Paste the full job description here..."
+                          rows={6}
+                        />
+                      </div>
+                      <div className="card-section">
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={excelRequiredSkills}
+                          onChange={(e) => setExcelRequiredSkills(e.target.value)}
+                          placeholder="Required Skills: Python, ML, TensorFlow"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    className="btn btn-primary btn-lg"
+                    style={{ width: '100%', marginTop: '16px' }}
+                    disabled={!excelFile || !excelJobTitle || !excelJobDescription || loading}
+                    onClick={async () => {
+                      if (!excelFile || !excelJobTitle) return
+                      setLoading(true)
+                      setLoadingText('Analyzing profiles with AI...')
+
+                      const formData = new FormData()
+                      formData.append('excel_file', excelFile)
+                      formData.append('job_title', excelJobTitle)
+                      formData.append('job_description', excelJobDescription)
+                      formData.append('required_skills', excelRequiredSkills)
+                      formData.append('top_k', '50')
+
+                      try {
+                        const res = await fetch(`${API_BASE}/analyze/profiles`, {
+                          method: 'POST',
+                          body: formData
+                        })
+
+                        if (res.ok) {
+                          const data = await res.json()
+                          setExcelResults(data)
+                          showToast(`✅ Analyzed ${data.profiles_imported} profiles!`)
+                        } else {
+                          const err = await res.json()
+                          showToast(err.detail || 'Analysis failed', 'error')
+                        }
+                      } catch (err) {
+                        showToast('Error: ' + err.message, 'error')
+                      }
+                      setLoading(false)
+                    }}
+                  >
+                    {Icons.sparkle} Analyze Profiles
+                  </button>
+                </div>
+
+                {/* RIGHT: Results */}
+                <div>
+                  <div className="card">
+                    <div className="card-header">
+                      <h2 className="card-title">3. Ranked Candidates</h2>
+                      {excelResults && (
+                        <span className="badge badge-success">
+                          {excelResults.candidates_ranked} matches
+                        </span>
+                      )}
+                    </div>
+                    <div className="card-body">
+                      {!excelResults ? (
+                        <div className="empty-state" style={{ padding: '40px 20px' }}>
+                          <div className="empty-icon">{Icons.users}</div>
+                          <h3 className="empty-title">No results yet</h3>
+                          <p className="empty-text">Upload Excel and JD to analyze</p>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="matching-preview" style={{ marginBottom: '16px' }}>
+                            <div className="matching-stats">
+                              <div className="matching-stat">
+                                <span className="matching-label">Parsed</span>
+                                <span className="matching-value">{excelResults.profiles_parsed}</span>
+                              </div>
+                              <div className="matching-stat">
+                                <span className="matching-label">Imported</span>
+                                <span className="matching-value">{excelResults.profiles_imported}</span>
+                              </div>
+                              <div className="matching-stat">
+                                <span className="matching-label">Time</span>
+                                <span className="matching-value">{(excelResults.processing_time_ms / 1000).toFixed(1)}s</span>
+                              </div>
+                            </div>
+                            <button
+                              className="btn btn-secondary"
+                              style={{ marginTop: '12px', width: '100%' }}
+                              onClick={async () => {
+                                try {
+                                  const res = await fetch(`${API_BASE}/export/pdf`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      job_title: excelJobTitle,
+                                      results: excelResults.results
+                                    })
+                                  })
+                                  if (res.ok) {
+                                    const blob = await res.blob()
+                                    const url = window.URL.createObjectURL(blob)
+                                    const a = document.createElement('a')
+                                    a.href = url
+                                    a.download = `top_candidates_${new Date().toISOString().slice(0, 10)}.pdf`
+                                    document.body.appendChild(a)
+                                    a.click()
+                                    a.remove()
+                                    window.URL.revokeObjectURL(url)
+                                    showToast('📥 PDF downloaded!')
+                                  } else {
+                                    showToast('PDF export failed', 'error')
+                                  }
+                                } catch (err) {
+                                  showToast('Error: ' + err.message, 'error')
+                                }
+                              }}
+                            >
+                              📥 Download Top Candidates PDF
+                            </button>
+                          </div>
+
+                          <div style={{ maxHeight: '500px', overflowY: 'auto' }}>
+                            {excelResults.results?.map((r, idx) => (
+                              <div key={idx} style={{
+                                padding: '12px',
+                                marginBottom: '8px',
+                                background: r.rank <= 3 ? 'rgba(16, 185, 129, 0.1)' : 'var(--gray-800)',
+                                borderRadius: '8px',
+                                border: r.rank === 1 ? '2px solid var(--emerald)' : 'none'
+                              }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                  <div style={{
+                                    background: r.rank <= 3 ? 'var(--emerald)' : 'var(--gray-600)',
+                                    width: '36px',
+                                    height: '36px',
+                                    borderRadius: '50%',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontWeight: 'bold',
+                                    fontSize: '12px'
+                                  }}>
+                                    #{r.rank}
+                                  </div>
+                                  <div style={{ flex: 1 }}>
+                                    <div style={{ fontWeight: '600' }}>{r.name}</div>
+                                    <div style={{ fontSize: '12px', color: 'var(--gray-400)' }}>
+                                      {r.matched_skills?.slice(0, 3).join(', ') || 'No skills matched'}
+                                    </div>
+                                  </div>
+                                  <div style={{ textAlign: 'right' }}>
+                                    <div style={{
+                                      fontSize: '18px',
+                                      fontWeight: 'bold',
+                                      color: r.final_score >= 70 ? 'var(--emerald)' : r.final_score >= 50 ? 'var(--amber)' : 'var(--gray-400)'
+                                    }}>
+                                      {r.final_score.toFixed(0)}%
+                                    </div>
+                                  </div>
+                                </div>
+                                {r.reasoning && (
+                                  <div style={{
+                                    marginTop: '8px',
+                                    padding: '8px',
+                                    background: 'var(--gray-900)',
+                                    borderRadius: '6px',
+                                    fontSize: '12px',
+                                    color: 'var(--gray-400)'
+                                  }}>
+                                    💡 {r.reasoning}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             </>
           )}
